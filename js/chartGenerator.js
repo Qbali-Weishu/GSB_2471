@@ -1,34 +1,39 @@
 const ChartGenerator = {
-    materialTypeChart: null,
+    materialTypeExposureChart: null,
+    materialTypeClickChart: null,
+    materialTypeConversionChart: null,
     channelCTRChart: null,
     conversionHeatmap: null,
     
+    currentAggregatedData: null,
+    currentHeatmapMin: 0,
+    currentHeatmapMax: 20,
+    
     initCharts() {
-        this.materialTypeChart = echarts.init(document.getElementById('materialTypeChart'));
+        this.disposeCharts();
+        
+        this.materialTypeExposureChart = echarts.init(document.getElementById('materialTypeExposureChart'));
+        this.materialTypeClickChart = echarts.init(document.getElementById('materialTypeClickChart'));
+        this.materialTypeConversionChart = echarts.init(document.getElementById('materialTypeConversionChart'));
         this.channelCTRChart = echarts.init(document.getElementById('channelCTRChart'));
         this.conversionHeatmap = echarts.init(document.getElementById('conversionHeatmap'));
         
         window.addEventListener('resize', () => {
-            this.materialTypeChart.resize();
-            this.channelCTRChart.resize();
-            this.conversionHeatmap.resize();
+            this.resizeAllCharts();
         });
     },
     
-    renderMaterialTypeChart(byMaterialType) {
+    resizeAllCharts() {
+        if (this.materialTypeExposureChart) this.materialTypeExposureChart.resize();
+        if (this.materialTypeClickChart) this.materialTypeClickChart.resize();
+        if (this.materialTypeConversionChart) this.materialTypeConversionChart.resize();
+        if (this.channelCTRChart) this.channelCTRChart.resize();
+        if (this.conversionHeatmap) this.conversionHeatmap.resize();
+    },
+    
+    renderMaterialTypeExposureChart(byMaterialType) {
         const materialTypes = Object.keys(byMaterialType);
-        
         const exposureData = materialTypes.map(type => byMaterialType[type].exposure);
-        const clicksData = materialTypes.map(type => byMaterialType[type].clicks);
-        const conversionsData = materialTypes.map(type => byMaterialType[type].conversions);
-        
-        const ctrData = materialTypes.map(type => {
-            return DataGenerator.calculateCTR(byMaterialType[type].clicks, byMaterialType[type].exposure);
-        });
-        
-        const conversionRateData = materialTypes.map(type => {
-            return DataGenerator.calculateConversionRate(byMaterialType[type].conversions, byMaterialType[type].clicks);
-        });
         
         const option = {
             tooltip: {
@@ -37,31 +42,16 @@ const ChartGenerator = {
                     type: 'shadow'
                 },
                 formatter: function(params) {
-                    let result = params[0].name + '<br/>';
-                    params.forEach(param => {
-                        let value = param.value;
-                        if (param.seriesName === '点击率' || param.seriesName === '转化率') {
-                            value = value.toFixed(2) + '%';
-                        } else {
-                            value = DataGenerator.formatNumber(value);
-                        }
-                        result += param.marker + param.seriesName + ': ' + value + '<br/>';
-                    });
-                    return result;
-                }
-            },
-            legend: {
-                data: ['曝光量', '点击量', '转化量', '点击率', '转化率'],
-                top: 0,
-                textStyle: {
-                    fontSize: 12
+                    return params[0].name + '<br/>' + 
+                           params[0].marker + '曝光量: ' + 
+                           DataGenerator.formatNumber(params[0].value);
                 }
             },
             grid: {
                 left: '3%',
                 right: '4%',
                 bottom: '3%',
-                top: '15%',
+                top: '10%',
                 containLabel: true
             },
             xAxis: {
@@ -72,123 +62,216 @@ const ChartGenerator = {
                     fontSize: 11
                 }
             },
-            yAxis: [
-                {
-                    type: 'value',
-                    name: '数量',
-                    axisLabel: {
-                        formatter: function(value) {
-                            return DataGenerator.formatNumber(value);
-                        }
-                    }
-                },
-                {
-                    type: 'value',
-                    name: '比率(%)',
-                    position: 'right',
-                    axisLabel: {
-                        formatter: '{value}%'
+            yAxis: {
+                type: 'value',
+                name: '曝光量',
+                axisLabel: {
+                    formatter: function(value) {
+                        return DataGenerator.formatNumber(value);
                     }
                 }
-            ],
+            },
             series: [
                 {
                     name: '曝光量',
                     type: 'bar',
                     data: exposureData,
+                    barWidth: '60%',
                     itemStyle: {
                         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                             { offset: 0, color: '#667eea' },
                             { offset: 1, color: '#764ba2' }
-                        ])
+                        ]),
+                        borderRadius: [8, 8, 0, 0]
                     },
                     emphasis: {
                         itemStyle: {
                             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                                 { offset: 0, color: '#764ba2' },
                                 { offset: 1, color: '#667eea' }
-                            ])
+                            ]),
+                            shadowBlur: 15,
+                            shadowColor: 'rgba(102, 126, 234, 0.5)'
                         }
-                    }
+                    },
+                    label: {
+                        show: true,
+                        position: 'top',
+                        formatter: function(params) {
+                            return DataGenerator.formatNumber(params.value);
+                        },
+                        fontSize: 10,
+                        fontWeight: 'bold'
+                    },
+                    animationDuration: 1000,
+                    animationEasing: 'cubicOut'
+                }
+            ]
+        };
+        
+        this.materialTypeExposureChart.setOption(option, true);
+    },
+    
+    renderMaterialTypeClickChart(byMaterialType) {
+        const materialTypes = Object.keys(byMaterialType);
+        const clicksData = materialTypes.map(type => byMaterialType[type].clicks);
+        
+        const option = {
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: {
+                    type: 'shadow'
                 },
+                formatter: function(params) {
+                    return params[0].name + '<br/>' + 
+                           params[0].marker + '点击量: ' + 
+                           DataGenerator.formatNumber(params[0].value);
+                }
+            },
+            grid: {
+                left: '3%',
+                right: '4%',
+                bottom: '3%',
+                top: '10%',
+                containLabel: true
+            },
+            xAxis: {
+                type: 'category',
+                data: materialTypes,
+                axisLabel: {
+                    rotate: 30,
+                    fontSize: 11
+                }
+            },
+            yAxis: {
+                type: 'value',
+                name: '点击量',
+                axisLabel: {
+                    formatter: function(value) {
+                        return DataGenerator.formatNumber(value);
+                    }
+                }
+            },
+            series: [
                 {
                     name: '点击量',
                     type: 'bar',
                     data: clicksData,
+                    barWidth: '60%',
                     itemStyle: {
                         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                             { offset: 0, color: '#f093fb' },
                             { offset: 1, color: '#f5576c' }
-                        ])
+                        ]),
+                        borderRadius: [8, 8, 0, 0]
                     },
                     emphasis: {
                         itemStyle: {
                             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                                 { offset: 0, color: '#f5576c' },
                                 { offset: 1, color: '#f093fb' }
-                            ])
+                            ]),
+                            shadowBlur: 15,
+                            shadowColor: 'rgba(240, 147, 251, 0.5)'
                         }
-                    }
+                    },
+                    label: {
+                        show: true,
+                        position: 'top',
+                        formatter: function(params) {
+                            return DataGenerator.formatNumber(params.value);
+                        },
+                        fontSize: 10,
+                        fontWeight: 'bold'
+                    },
+                    animationDuration: 1000,
+                    animationEasing: 'cubicOut'
+                }
+            ]
+        };
+        
+        this.materialTypeClickChart.setOption(option, true);
+    },
+    
+    renderMaterialTypeConversionChart(byMaterialType) {
+        const materialTypes = Object.keys(byMaterialType);
+        const conversionsData = materialTypes.map(type => byMaterialType[type].conversions);
+        
+        const option = {
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: {
+                    type: 'shadow'
                 },
+                formatter: function(params) {
+                    return params[0].name + '<br/>' + 
+                           params[0].marker + '转化量: ' + 
+                           DataGenerator.formatNumber(params[0].value);
+                }
+            },
+            grid: {
+                left: '3%',
+                right: '4%',
+                bottom: '3%',
+                top: '10%',
+                containLabel: true
+            },
+            xAxis: {
+                type: 'category',
+                data: materialTypes,
+                axisLabel: {
+                    rotate: 30,
+                    fontSize: 11
+                }
+            },
+            yAxis: {
+                type: 'value',
+                name: '转化量',
+                axisLabel: {
+                    formatter: function(value) {
+                        return DataGenerator.formatNumber(value);
+                    }
+                }
+            },
+            series: [
                 {
                     name: '转化量',
                     type: 'bar',
                     data: conversionsData,
+                    barWidth: '60%',
                     itemStyle: {
                         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                             { offset: 0, color: '#4facfe' },
                             { offset: 1, color: '#00f2fe' }
-                        ])
+                        ]),
+                        borderRadius: [8, 8, 0, 0]
                     },
                     emphasis: {
                         itemStyle: {
                             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                                 { offset: 0, color: '#00f2fe' },
                                 { offset: 1, color: '#4facfe' }
-                            ])
+                            ]),
+                            shadowBlur: 15,
+                            shadowColor: 'rgba(79, 172, 254, 0.5)'
                         }
-                    }
-                },
-                {
-                    name: '点击率',
-                    type: 'line',
-                    yAxisIndex: 1,
-                    data: ctrData,
-                    symbol: 'circle',
-                    symbolSize: 8,
-                    lineStyle: {
-                        width: 3,
-                        color: '#ff6b6b'
                     },
-                    itemStyle: {
-                        color: '#ff6b6b',
-                        borderWidth: 2,
-                        borderColor: '#fff'
-                    }
-                },
-                {
-                    name: '转化率',
-                    type: 'line',
-                    yAxisIndex: 1,
-                    data: conversionRateData,
-                    symbol: 'diamond',
-                    symbolSize: 8,
-                    lineStyle: {
-                        width: 3,
-                        color: '#feca57'
+                    label: {
+                        show: true,
+                        position: 'top',
+                        formatter: function(params) {
+                            return DataGenerator.formatNumber(params.value);
+                        },
+                        fontSize: 10,
+                        fontWeight: 'bold'
                     },
-                    itemStyle: {
-                        color: '#feca57',
-                        borderWidth: 2,
-                        borderColor: '#fff'
-                    }
+                    animationDuration: 1000,
+                    animationEasing: 'cubicOut'
                 }
-            ],
-            animationDuration: 1000,
-            animationEasing: 'cubicOut'
+            ]
         };
         
-        this.materialTypeChart.setOption(option);
+        this.materialTypeConversionChart.setOption(option, true);
     },
     
     renderChannelCTRChart(byChannel) {
@@ -225,13 +308,13 @@ const ChartGenerator = {
                 },
                 formatter: function(params) {
                     return params[0].name + '<br/>' + 
-                           params[0].marker + params[0].seriesName + ': ' + 
+                           params[0].marker + '点击率: ' + 
                            params[0].value.toFixed(2) + '%';
                 }
             },
             grid: {
                 left: '3%',
-                right: '10%',
+                right: '15%',
                 bottom: '3%',
                 top: '3%',
                 containLabel: true
@@ -255,11 +338,12 @@ const ChartGenerator = {
                     name: '点击率',
                     type: 'bar',
                     data: sortedCTR,
+                    barWidth: '60%',
                     itemStyle: {
                         color: function(params) {
                             return colors[params.dataIndex];
                         },
-                        borderRadius: [0, 4, 4, 0]
+                        borderRadius: [0, 8, 8, 0]
                     },
                     emphasis: {
                         itemStyle: {
@@ -281,12 +365,14 @@ const ChartGenerator = {
             ]
         };
         
-        this.channelCTRChart.setOption(option);
+        this.channelCTRChart.setOption(option, true);
     },
     
-    renderConversionHeatmap(byMaterialTypeAndChannel) {
+    renderConversionHeatmap(byMaterialTypeAndChannel, minValue = null, maxValue = null) {
         const materialTypes = DataGenerator.materialTypes;
         const channels = DataGenerator.channels;
+        
+        this.currentAggregatedData = byMaterialTypeAndChannel;
         
         const heatmapData = [];
         let maxConversionRate = 0;
@@ -306,6 +392,23 @@ const ChartGenerator = {
                 if (conversionRate < minConversionRate) minConversionRate = conversionRate;
             });
         });
+        
+        if (minValue === null) {
+            this.currentHeatmapMin = Math.max(0, minConversionRate - 2);
+        } else {
+            this.currentHeatmapMin = minValue;
+        }
+        
+        if (maxValue === null) {
+            this.currentHeatmapMax = Math.min(50, maxConversionRate + 2);
+        } else {
+            this.currentHeatmapMax = maxValue;
+        }
+        
+        document.getElementById('heatmapMin').value = this.currentHeatmapMin;
+        document.getElementById('heatmapMax').value = this.currentHeatmapMax;
+        document.getElementById('heatmapMinValue').textContent = this.currentHeatmapMin + '%';
+        document.getElementById('heatmapMaxValue').textContent = this.currentHeatmapMax + '%';
         
         const option = {
             tooltip: {
@@ -353,8 +456,8 @@ const ChartGenerator = {
                 }
             },
             visualMap: {
-                min: minConversionRate,
-                max: maxConversionRate,
+                min: this.currentHeatmapMin,
+                max: this.currentHeatmapMax,
                 calculable: true,
                 orient: 'vertical',
                 right: '2%',
@@ -392,7 +495,7 @@ const ChartGenerator = {
                     },
                     emphasis: {
                         itemStyle: {
-                            shadowBlur: 10,
+                            shadowBlur: 15,
                             shadowColor: 'rgba(0, 0, 0, 0.5)'
                         }
                     },
@@ -402,19 +505,35 @@ const ChartGenerator = {
             ]
         };
         
-        this.conversionHeatmap.setOption(option);
+        this.conversionHeatmap.setOption(option, true);
+    },
+    
+    updateHeatmapColorRange(minValue, maxValue) {
+        if (this.currentAggregatedData) {
+            this.renderConversionHeatmap(this.currentAggregatedData, minValue, maxValue);
+        }
     },
     
     renderAllCharts(aggregatedData) {
-        this.renderMaterialTypeChart(aggregatedData.byMaterialType);
+        this.renderMaterialTypeExposureChart(aggregatedData.byMaterialType);
+        this.renderMaterialTypeClickChart(aggregatedData.byMaterialType);
+        this.renderMaterialTypeConversionChart(aggregatedData.byMaterialType);
         this.renderChannelCTRChart(aggregatedData.byChannel);
         this.renderConversionHeatmap(aggregatedData.byMaterialTypeAndChannel);
     },
     
     disposeCharts() {
-        if (this.materialTypeChart) {
-            this.materialTypeChart.dispose();
-            this.materialTypeChart = null;
+        if (this.materialTypeExposureChart) {
+            this.materialTypeExposureChart.dispose();
+            this.materialTypeExposureChart = null;
+        }
+        if (this.materialTypeClickChart) {
+            this.materialTypeClickChart.dispose();
+            this.materialTypeClickChart = null;
+        }
+        if (this.materialTypeConversionChart) {
+            this.materialTypeConversionChart.dispose();
+            this.materialTypeConversionChart = null;
         }
         if (this.channelCTRChart) {
             this.channelCTRChart.dispose();
