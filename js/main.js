@@ -171,24 +171,6 @@ function parseExcelData(jsonData) {
             });
         }
         
-        if (clicks > exposure && !isNaN(clicks) && !isNaN(exposure)) {
-            errors.push({
-                type: 'logic_error',
-                message: '点击量不能大于曝光量',
-                row: rowNumber,
-                column: '点击量/曝光量'
-            });
-        }
-        
-        if (conversions > clicks && !isNaN(conversions) && !isNaN(clicks)) {
-            errors.push({
-                type: 'logic_error',
-                message: '转化量不能大于点击量',
-                row: rowNumber,
-                column: '转化量/点击量'
-            });
-        }
-        
         if (errors.length > 0) {
             result.errors.push(...errors);
         } else {
@@ -228,6 +210,9 @@ function showDataValidationErrors(errors) {
     document.getElementById('dataTableContainer').style.display = 'none';
     document.getElementById('dataSummary').style.display = 'none';
     document.getElementById('chartsGrid').style.display = 'none';
+    
+    document.getElementById('exportCSVBtn').disabled = true;
+    document.getElementById('exportChartsBtn').disabled = true;
     
     let errorHtml = `
         <div class="validation-result error">
@@ -280,18 +265,23 @@ function processData(rawData) {
     const validationResults = DataValidator.validateDataConsistency(rawData, currentAggregatedData);
     const validationReport = DataValidator.generateValidationReport(validationResults);
     
-    showValidationResults(validationReport, rawData);
-    renderDataTable(rawData, validationResults);
-    updateDataSummary(rawData, currentAggregatedData);
-    
-    ChartGenerator.initCharts();
-    ChartGenerator.renderAllCharts(currentAggregatedData);
-    
-    document.getElementById('emptyState').style.display = 'none';
     document.getElementById('validationStatus').style.display = 'block';
     document.getElementById('dataTableContainer').style.display = 'block';
     document.getElementById('dataSummary').style.display = 'block';
     document.getElementById('chartsGrid').style.display = 'grid';
+    document.getElementById('emptyState').style.display = 'none';
+    
+    document.getElementById('exportCSVBtn').disabled = false;
+    document.getElementById('exportChartsBtn').disabled = false;
+    
+    showValidationResults(validationReport, rawData);
+    renderDataTable(rawData);
+    updateDataSummary(rawData, currentAggregatedData);
+    
+    setTimeout(function() {
+        ChartGenerator.initCharts();
+        ChartGenerator.renderAllCharts(currentAggregatedData);
+    }, 100);
     
     console.log('原始数据样本:', rawData.slice(0, 5));
     console.log('按素材类型聚合:', currentAggregatedData.byMaterialType);
@@ -311,7 +301,7 @@ function showValidationResults(validationReport, rawData) {
                 <span class="icon">${validationReport.icon}</span>
                 <span>${validationReport.message}</span>
             </div>
-            <div style="margin-top: 15px; font-size: 0.9rem; color: #666;">
+            <div style="margin-top: 15px; font-size: 0.9rem; color: #7f8c8d;">
                 <p>• 原始数据总计：曝光 ${DataGenerator.formatNumber(validationReport.details.rawTotals.exposure)} | 点击 ${DataGenerator.formatNumber(validationReport.details.rawTotals.clicks)} | 转化 ${DataGenerator.formatNumber(validationReport.details.rawTotals.conversions)}</p>
                 <p>• 聚合数据总计：曝光 ${DataGenerator.formatNumber(validationReport.details.aggregatedTotals.exposure)} | 点击 ${DataGenerator.formatNumber(validationReport.details.aggregatedTotals.clicks)} | 转化 ${DataGenerator.formatNumber(validationReport.details.aggregatedTotals.conversions)}</p>
                 <p>• 数据记录数：${rawData.length} 条</p>
@@ -344,46 +334,32 @@ function showValidationResults(validationReport, rawData) {
     validationResultElement.innerHTML = html;
 }
 
-function renderDataTable(rawData, validationResults) {
+function renderDataTable(rawData) {
     const tableBody = document.getElementById('dataTableBody');
-    
-    const materialTypeErrors = new Map();
-    const channelErrors = new Map();
-    
-    if (!validationResults.isValid) {
-        validationResults.details.materialTypeChecks.forEach(check => {
-            if (!check.isValid) {
-                materialTypeErrors.set(check.materialType, check.details);
-            }
-        });
-        
-        validationResults.details.channelChecks.forEach(check => {
-            if (!check.isValid) {
-                channelErrors.set(check.channel, check.details);
-            }
-        });
-    }
     
     let html = '';
     
     rawData.forEach((item, index) => {
         const rowNumber = index + 2;
-        const hasMaterialTypeError = materialTypeErrors.has(item.materialType);
-        const hasChannelError = channelErrors.has(item.channel);
-        const hasExposureError = false;
+        
         const hasClickError = item.clicks > item.exposure;
         const hasConversionError = item.conversions > item.clicks;
+        const hasAnyError = hasClickError || hasConversionError;
         
-        const rowClass = hasMaterialTypeError || hasChannelError || hasClickError || hasConversionError ? 'error-row' : '';
+        const rowClass = hasAnyError ? 'error-row' : '';
+        
+        const exposureClass = '';
+        const clickClass = hasClickError ? 'error-cell' : '';
+        const conversionClass = hasConversionError ? 'error-cell' : '';
         
         html += `
             <tr class="${rowClass}">
                 <td>${rowNumber}</td>
-                <td class="${hasMaterialTypeError ? 'error-cell' : ''}">${item.materialType}</td>
-                <td class="${hasChannelError ? 'error-cell' : ''}">${item.channel}</td>
-                <td class="${hasExposureError ? 'error-cell' : ''}">${DataGenerator.formatNumber(item.exposure)}</td>
-                <td class="${hasClickError ? 'error-cell' : ''}">${DataGenerator.formatNumber(item.clicks)}</td>
-                <td class="${hasConversionError ? 'error-cell' : ''}">${DataGenerator.formatNumber(item.conversions)}</td>
+                <td>${item.materialType}</td>
+                <td>${item.channel}</td>
+                <td class="${exposureClass}">${DataGenerator.formatNumber(item.exposure)}</td>
+                <td class="${clickClass}">${DataGenerator.formatNumber(item.clicks)}${hasClickError ? ' <span style="color:#c62828;font-size:0.75rem;">(错误:大于曝光量)</span>' : ''}</td>
+                <td class="${conversionClass}">${DataGenerator.formatNumber(item.conversions)}${hasConversionError ? ' <span style="color:#c62828;font-size:0.75rem;">(错误:大于点击量)</span>' : ''}</td>
             </tr>
         `;
     });
@@ -475,4 +451,64 @@ function updateHeatmapColorRange() {
     }
     
     ChartGenerator.updateHeatmapColorRange(minValue, maxValue);
+}
+
+function exportToCSV() {
+    if (!currentRawData || currentRawData.length === 0) {
+        alert('没有数据可导出');
+        return;
+    }
+    
+    const headers = ['行号', '素材类型', '投放渠道', '曝光量', '点击量', '转化量'];
+    
+    let csvContent = headers.join(',') + '\n';
+    
+    currentRawData.forEach((item, index) => {
+        const rowNumber = index + 2;
+        const row = [
+            rowNumber,
+            '"' + item.materialType + '"',
+            '"' + item.channel + '"',
+            item.exposure,
+            item.clicks,
+            item.conversions
+        ];
+        csvContent += row.join(',') + '\n';
+    });
+    
+    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    
+    link.setAttribute('href', url);
+    link.setAttribute('download', `内容投放数据_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.style.visibility = 'hidden';
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    console.log('CSV文件已导出');
+}
+
+function exportCharts() {
+    const chartURLs = ChartGenerator.getChartDataURLs();
+    
+    if (chartURLs.length === 0) {
+        alert('没有图表可导出');
+        return;
+    }
+    
+    chartURLs.forEach((chart, index) => {
+        setTimeout(() => {
+            const link = document.createElement('a');
+            link.href = chart.url;
+            link.download = `${chart.name}_${new Date().toISOString().slice(0, 10)}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }, index * 300);
+    });
+    
+    console.log('图表已导出:', chartURLs.length, '张');
 }
