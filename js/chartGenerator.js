@@ -6,23 +6,38 @@ const ChartGenerator = {
     currentAggregatedData: null,
     currentHeatmapMin: 0,
     currentHeatmapMax: 20,
+    isMobile: false,
     
     initCharts() {
+        this.checkMobile();
         this.disposeCharts();
         
         this.materialTypeGroupChart = echarts.init(document.getElementById('materialTypeGroupChart'));
         this.channelCTRChart = echarts.init(document.getElementById('channelCTRChart'));
         this.conversionHeatmap = echarts.init(document.getElementById('conversionHeatmap'));
         
+        this.resizeAllCharts();
+        
         window.addEventListener('resize', () => {
+            this.checkMobile();
             this.resizeAllCharts();
         });
     },
     
+    checkMobile() {
+        this.isMobile = window.innerWidth <= 768;
+    },
+    
     resizeAllCharts() {
-        if (this.materialTypeGroupChart) this.materialTypeGroupChart.resize();
-        if (this.channelCTRChart) this.channelCTRChart.resize();
-        if (this.conversionHeatmap) this.conversionHeatmap.resize();
+        if (this.materialTypeGroupChart) {
+            this.materialTypeGroupChart.resize();
+        }
+        if (this.channelCTRChart) {
+            this.channelCTRChart.resize();
+        }
+        if (this.conversionHeatmap) {
+            this.conversionHeatmap.resize();
+        }
     },
     
     renderMaterialTypeGroupChart(byMaterialType) {
@@ -42,10 +57,17 @@ const ChartGenerator = {
                     let result = params[0].name + '<br/>';
                     params.forEach(param => {
                         let value = param.value;
-                        value = DataGenerator.formatNumber(value);
+                        value = ChartGenerator.formatNumber(value);
                         result += param.marker + param.seriesName + ': ' + value + '<br/>';
                     });
                     return result;
+                },
+                backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                borderColor: '#e2e8f0',
+                borderWidth: 1,
+                textStyle: {
+                    color: '#1e293b',
+                    fontSize: 12
                 }
             },
             legend: {
@@ -53,12 +75,14 @@ const ChartGenerator = {
                 top: 0,
                 textStyle: {
                     fontSize: 12,
-                    color: '#2c3e50'
-                }
+                    color: '#64748b'
+                },
+                itemWidth: 14,
+                itemHeight: 14
             },
             grid: {
                 left: '3%',
-                right: '4%',
+                right: '3%',
                 bottom: '3%',
                 top: '12%',
                 containLabel: true
@@ -67,14 +91,18 @@ const ChartGenerator = {
                 type: 'category',
                 data: materialTypes,
                 axisLabel: {
-                    rotate: 30,
-                    fontSize: 11,
-                    color: '#7f8c8d'
+                    rotate: this.isMobile ? 45 : 30,
+                    fontSize: this.isMobile ? 10 : 11,
+                    color: '#64748b',
+                    interval: 0
                 },
                 axisLine: {
                     lineStyle: {
-                        color: '#e0e0e0'
+                        color: '#e2e8f0'
                     }
+                },
+                splitLine: {
+                    show: false
                 }
             },
             yAxis: {
@@ -82,18 +110,18 @@ const ChartGenerator = {
                 name: '数量',
                 axisLabel: {
                     formatter: function(value) {
-                        return DataGenerator.formatNumber(value);
+                        return ChartGenerator.formatNumber(value);
                     },
-                    color: '#7f8c8d'
+                    color: '#64748b',
+                    fontSize: 11
                 },
                 axisLine: {
-                    lineStyle: {
-                        color: '#e0e0e0'
-                    }
+                    show: false
                 },
                 splitLine: {
                     lineStyle: {
-                        color: '#f0f0f0'
+                        color: '#f1f5f9',
+                        type: 'dashed'
                     }
                 }
             },
@@ -102,27 +130,27 @@ const ChartGenerator = {
                     name: '曝光量',
                     type: 'bar',
                     data: exposureData,
-                    barWidth: '25%',
+                    barWidth: '22%',
                     itemStyle: {
-                        color: '#3498db',
+                        color: '#2563eb',
                         borderRadius: [4, 4, 0, 0]
                     },
                     emphasis: {
                         itemStyle: {
-                            color: '#2980b9',
+                            color: '#1d4ed8',
                             shadowBlur: 10,
-                            shadowColor: 'rgba(52, 152, 219, 0.3)'
+                            shadowColor: 'rgba(37, 99, 235, 0.3)'
                         }
                     },
                     label: {
                         show: true,
                         position: 'top',
                         formatter: function(params) {
-                            return DataGenerator.formatNumber(params.value);
+                            return ChartGenerator.formatNumber(params.value);
                         },
                         fontSize: 10,
-                        fontWeight: 'bold',
-                        color: '#2c3e50'
+                        fontWeight: 600,
+                        color: '#1e293b'
                     },
                     animationDuration: 1000,
                     animationEasing: 'cubicOut'
@@ -131,27 +159,27 @@ const ChartGenerator = {
                     name: '点击量',
                     type: 'bar',
                     data: clicksData,
-                    barWidth: '25%',
+                    barWidth: '22%',
                     itemStyle: {
-                        color: '#2ecc71',
+                        color: '#10b981',
                         borderRadius: [4, 4, 0, 0]
                     },
                     emphasis: {
                         itemStyle: {
-                            color: '#27ae60',
+                            color: '#059669',
                             shadowBlur: 10,
-                            shadowColor: 'rgba(46, 204, 113, 0.3)'
+                            shadowColor: 'rgba(16, 185, 129, 0.3)'
                         }
                     },
                     label: {
                         show: true,
                         position: 'top',
                         formatter: function(params) {
-                            return DataGenerator.formatNumber(params.value);
+                            return ChartGenerator.formatNumber(params.value);
                         },
                         fontSize: 10,
-                        fontWeight: 'bold',
-                        color: '#2c3e50'
+                        fontWeight: 600,
+                        color: '#1e293b'
                     },
                     animationDuration: 1000,
                     animationEasing: 'cubicOut'
@@ -160,27 +188,27 @@ const ChartGenerator = {
                     name: '转化量',
                     type: 'bar',
                     data: conversionsData,
-                    barWidth: '25%',
+                    barWidth: '22%',
                     itemStyle: {
-                        color: '#e74c3c',
+                        color: '#ef4444',
                         borderRadius: [4, 4, 0, 0]
                     },
                     emphasis: {
                         itemStyle: {
-                            color: '#c0392b',
+                            color: '#dc2626',
                             shadowBlur: 10,
-                            shadowColor: 'rgba(231, 76, 60, 0.3)'
+                            shadowColor: 'rgba(239, 68, 68, 0.3)'
                         }
                     },
                     label: {
                         show: true,
                         position: 'top',
                         formatter: function(params) {
-                            return DataGenerator.formatNumber(params.value);
+                            return ChartGenerator.formatNumber(params.value);
                         },
                         fontSize: 10,
-                        fontWeight: 'bold',
-                        color: '#2c3e50'
+                        fontWeight: 600,
+                        color: '#1e293b'
                     },
                     animationDuration: 1000,
                     animationEasing: 'cubicOut'
@@ -211,9 +239,9 @@ const ChartGenerator = {
         
         const colors = sortedCTR.map(ctr => {
             const ratio = (ctr - minCTR) / (maxCTR - minCTR || 1);
-            const r = Math.round(52 + ratio * (46 - 52));
-            const g = Math.round(152 + ratio * (147 - 152));
-            const b = Math.round(219 + ratio * (224 - 219));
+            const r = Math.round(37 + ratio * (16 - 37));
+            const g = Math.round(99 + ratio * (87 - 99));
+            const b = Math.round(235 + ratio * (219 - 235));
             return `rgb(${r}, ${g}, ${b})`;
         });
         
@@ -227,11 +255,18 @@ const ChartGenerator = {
                     return params[0].name + '<br/>' + 
                            params[0].marker + '点击率: ' + 
                            params[0].value.toFixed(2) + '%';
+                },
+                backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                borderColor: '#e2e8f0',
+                borderWidth: 1,
+                textStyle: {
+                    color: '#1e293b',
+                    fontSize: 12
                 }
             },
             grid: {
                 left: '3%',
-                right: '15%',
+                right: '4%',
                 bottom: '3%',
                 top: '3%',
                 containLabel: true
@@ -241,16 +276,16 @@ const ChartGenerator = {
                 name: '点击率(%)',
                 axisLabel: {
                     formatter: '{value}%',
-                    color: '#7f8c8d'
+                    color: '#64748b',
+                    fontSize: 11
                 },
                 axisLine: {
-                    lineStyle: {
-                        color: '#e0e0e0'
-                    }
+                    show: false
                 },
                 splitLine: {
                     lineStyle: {
-                        color: '#f0f0f0'
+                        color: '#f1f5f9',
+                        type: 'dashed'
                     }
                 }
             },
@@ -258,13 +293,16 @@ const ChartGenerator = {
                 type: 'category',
                 data: sortedChannels,
                 axisLabel: {
-                    fontSize: 11,
-                    color: '#7f8c8d'
+                    fontSize: this.isMobile ? 10 : 11,
+                    color: '#64748b'
                 },
                 axisLine: {
                     lineStyle: {
-                        color: '#e0e0e0'
+                        color: '#e2e8f0'
                     }
+                },
+                splitLine: {
+                    show: false
                 }
             },
             series: [
@@ -272,7 +310,7 @@ const ChartGenerator = {
                     name: '点击率',
                     type: 'bar',
                     data: sortedCTR,
-                    barWidth: '60%',
+                    barWidth: '50%',
                     itemStyle: {
                         color: function(params) {
                             return colors[params.dataIndex];
@@ -281,9 +319,9 @@ const ChartGenerator = {
                     },
                     emphasis: {
                         itemStyle: {
-                            shadowBlur: 10,
+                            shadowBlur: 8,
                             shadowOffsetX: 0,
-                            shadowColor: 'rgba(0, 0, 0, 0.2)'
+                            shadowColor: 'rgba(0, 0, 0, 0.15)'
                         }
                     },
                     label: {
@@ -291,8 +329,8 @@ const ChartGenerator = {
                         position: 'right',
                         formatter: '{c}%',
                         fontSize: 11,
-                        fontWeight: 'bold',
-                        color: '#2c3e50'
+                        fontWeight: 600,
+                        color: '#1e293b'
                     },
                     animationDuration: 1000,
                     animationEasing: 'cubicOut'
@@ -357,49 +395,69 @@ const ChartGenerator = {
                     return `
                         <strong>${type} - ${channel}</strong><br/>
                         转化率: ${conversionRate.toFixed(2)}%<br/>
-                        曝光量: ${DataGenerator.formatNumber(data.exposure)}<br/>
-                        点击量: ${DataGenerator.formatNumber(data.clicks)}<br/>
-                        转化量: ${DataGenerator.formatNumber(data.conversions)}
+                        曝光量: ${ChartGenerator.formatNumber(data.exposure)}<br/>
+                        点击量: ${ChartGenerator.formatNumber(data.clicks)}<br/>
+                        转化量: ${ChartGenerator.formatNumber(data.conversions)}
                     `;
+                },
+                backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                borderColor: '#e2e8f0',
+                borderWidth: 1,
+                textStyle: {
+                    color: '#1e293b',
+                    fontSize: 12
                 }
             },
             grid: {
-                height: '50%',
-                top: '15%',
-                left: '10%',
-                right: '15%'
+                height: '55%',
+                top: '12%',
+                left: '8%',
+                right: '12%'
             },
             xAxis: {
                 type: 'category',
                 data: channels,
                 splitArea: {
-                    show: true
+                    show: true,
+                    areaStyle: {
+                        color: ['rgba(241, 245, 249, 0.3)', 'rgba(255, 255, 255, 0.3)']
+                    }
                 },
                 axisLabel: {
-                    rotate: 30,
-                    fontSize: 11,
-                    color: '#7f8c8d'
+                    rotate: this.isMobile ? 90 : 30,
+                    fontSize: this.isMobile ? 9 : 11,
+                    color: '#64748b',
+                    interval: 0
                 },
                 axisLine: {
                     lineStyle: {
-                        color: '#e0e0e0'
+                        color: '#e2e8f0'
                     }
+                },
+                splitLine: {
+                    show: false
                 }
             },
             yAxis: {
                 type: 'category',
                 data: materialTypes,
                 splitArea: {
-                    show: true
+                    show: true,
+                    areaStyle: {
+                        color: ['rgba(241, 245, 249, 0.3)', 'rgba(255, 255, 255, 0.3)']
+                    }
                 },
                 axisLabel: {
-                    fontSize: 11,
-                    color: '#7f8c8d'
+                    fontSize: this.isMobile ? 9 : 11,
+                    color: '#64748b'
                 },
                 axisLine: {
                     lineStyle: {
-                        color: '#e0e0e0'
+                        color: '#e2e8f0'
                     }
+                },
+                splitLine: {
+                    show: false
                 }
             },
             visualMap: {
@@ -408,22 +466,22 @@ const ChartGenerator = {
                 calculable: true,
                 orient: 'vertical',
                 right: '2%',
-                top: '15%',
+                top: '12%',
                 inRange: {
                     color: [
-                        '#e8f5e9',
-                        '#c8e6c9',
-                        '#a5d6a7',
-                        '#81c784',
-                        '#66bb6a',
-                        '#4caf50',
-                        '#43a047',
-                        '#388e3c'
+                        '#f0fdf4',
+                        '#dcfce7',
+                        '#bbf7d0',
+                        '#86efac',
+                        '#4ade80',
+                        '#22c55e',
+                        '#16a34a',
+                        '#15803d'
                     ]
                 },
                 textStyle: {
                     fontSize: 11,
-                    color: '#7f8c8d'
+                    color: '#64748b'
                 },
                 formatter: function(value) {
                     return value.toFixed(2) + '%';
@@ -435,17 +493,17 @@ const ChartGenerator = {
                     type: 'heatmap',
                     data: heatmapData,
                     label: {
-                        show: true,
-                        fontSize: 10,
-                        color: '#2c3e50',
+                        show: !this.isMobile,
+                        fontSize: this.isMobile ? 8 : 10,
+                        color: '#1e293b',
                         formatter: function(params) {
                             return params.value[2].toFixed(1) + '%';
                         }
                     },
                     emphasis: {
                         itemStyle: {
-                            shadowBlur: 15,
-                            shadowColor: 'rgba(0, 0, 0, 0.3)'
+                            shadowBlur: 12,
+                            shadowColor: 'rgba(0, 0, 0, 0.2)'
                         }
                     },
                     animationDuration: 1000,
@@ -493,7 +551,7 @@ const ChartGenerator = {
                 url: this.materialTypeGroupChart.getDataURL({
                     type: 'png',
                     pixelRatio: 2,
-                    backgroundColor: '#fff'
+                    backgroundColor: '#ffffff'
                 })
             });
         }
@@ -504,7 +562,7 @@ const ChartGenerator = {
                 url: this.channelCTRChart.getDataURL({
                     type: 'png',
                     pixelRatio: 2,
-                    backgroundColor: '#fff'
+                    backgroundColor: '#ffffff'
                 })
             });
         }
@@ -515,12 +573,21 @@ const ChartGenerator = {
                 url: this.conversionHeatmap.getDataURL({
                     type: 'png',
                     pixelRatio: 2,
-                    backgroundColor: '#fff'
+                    backgroundColor: '#ffffff'
                 })
             });
         }
         
         return urls;
+    },
+    
+    formatNumber(num) {
+        if (num >= 1000000) {
+            return (num / 1000000).toFixed(2) + 'M';
+        } else if (num >= 1000) {
+            return (num / 1000).toFixed(2) + 'K';
+        }
+        return num.toString();
     }
 };
 

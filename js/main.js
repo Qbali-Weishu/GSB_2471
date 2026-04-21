@@ -1,10 +1,94 @@
 let currentRawData = [];
 let currentAggregatedData = null;
+let hasLoadedFromStorage = false;
+
+const STORAGE_KEY = 'content_analysis_data';
 
 document.addEventListener('DOMContentLoaded', function() {
     console.log('内容投放效果分析工具已加载');
-    console.log('请上传Excel文件或使用示例数据开始分析');
+    
+    loadFromLocalStorage();
+    
+    if (!hasLoadedFromStorage) {
+        console.log('请上传Excel文件或使用示例数据开始分析');
+    }
 });
+
+function loadFromLocalStorage() {
+    try {
+        const storedData = localStorage.getItem(STORAGE_KEY);
+        if (storedData) {
+            const parsedData = JSON.parse(storedData);
+            if (parsedData.rawData && parsedData.rawData.length > 0) {
+                currentRawData = parsedData.rawData;
+                currentAggregatedData = parsedData.aggregatedData;
+                hasLoadedFromStorage = true;
+                
+                document.getElementById('fileInfo').textContent = `已从本地存储加载数据 (${currentRawData.length} 条记录)`;
+                
+                showDataFromStorage();
+                
+                showToast('已从本地存储加载上次的数据', 'success');
+            }
+        }
+    } catch (error) {
+        console.error('从本地存储加载数据失败:', error);
+    }
+}
+
+function showDataFromStorage() {
+    if (!currentRawData || currentRawData.length === 0) return;
+    
+    const materialTypes = [...new Set(currentRawData.map(item => item.materialType))];
+    const channels = [...new Set(currentRawData.map(item => item.channel))];
+    
+    DataGenerator.materialTypes = materialTypes;
+    DataGenerator.channels = channels;
+    
+    if (!currentAggregatedData) {
+        currentAggregatedData = {
+            byMaterialType: DataGenerator.aggregateByMaterialType(currentRawData),
+            byChannel: DataGenerator.aggregateByChannel(currentRawData),
+            byMaterialTypeAndChannel: DataGenerator.aggregateByMaterialTypeAndChannel(currentRawData)
+        };
+    }
+    
+    const validationResults = DataValidator.validateDataConsistency(currentRawData, currentAggregatedData);
+    const validationReport = DataValidator.generateValidationReport(validationResults);
+    
+    document.getElementById('validationStatus').style.display = 'block';
+    document.getElementById('dataTableContainer').style.display = 'block';
+    document.getElementById('dataSummary').style.display = 'block';
+    document.getElementById('chartsGrid').style.display = 'grid';
+    document.getElementById('emptyState').style.display = 'none';
+    
+    document.getElementById('refreshBtn').disabled = false;
+    document.getElementById('exportCSVBtn').disabled = false;
+    document.getElementById('exportChartsBtn').disabled = false;
+    
+    showValidationResults(validationReport, currentRawData);
+    renderDataTable(currentRawData);
+    updateDataSummary(currentRawData, currentAggregatedData);
+    
+    requestAnimationFrame(() => {
+        ChartGenerator.initCharts();
+        ChartGenerator.renderAllCharts(currentAggregatedData);
+    });
+}
+
+function saveToLocalStorage() {
+    try {
+        const dataToSave = {
+            rawData: currentRawData,
+            aggregatedData: currentAggregatedData,
+            timestamp: new Date().toISOString()
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+        console.log('数据已保存到本地存储');
+    } catch (error) {
+        console.error('保存到本地存储失败:', error);
+    }
+}
 
 function handleFileUpload(event) {
     const file = event.target.files[0];
@@ -211,6 +295,7 @@ function showDataValidationErrors(errors) {
     document.getElementById('dataSummary').style.display = 'none';
     document.getElementById('chartsGrid').style.display = 'none';
     
+    document.getElementById('refreshBtn').disabled = true;
     document.getElementById('exportCSVBtn').disabled = true;
     document.getElementById('exportChartsBtn').disabled = true;
     
@@ -219,18 +304,22 @@ function showDataValidationErrors(errors) {
             <span class="icon">❌</span>
             <span>数据校验失败！发现 ${errors.length} 个错误</span>
         </div>
-        <div style="margin-top: 15px;">
-            <h4 style="margin-bottom: 10px; color: #721c24;">错误详情：</h4>
-            <ul style="list-style-type: none; padding: 0; max-height: 300px; overflow-y: auto;">
+        <div class="error-details">
+            <h4>错误详情：</h4>
+            <ul class="error-list">
     `;
     
     errors.forEach(error => {
+        const hasRow = error.row !== null;
+        const errorId = `error-${error.row || Math.random()}`;
+        
         errorHtml += `
-            <li style="margin-bottom: 10px; padding: 10px; background: #f8d7da; border-radius: 5px; font-size: 0.9rem;">
+            <li class="error-item" id="${errorId}">
                 <strong>
                     ${error.row ? `第 ${error.row} 行` : ''}
                     ${error.column ? ` - ${error.column} 列` : ''}
                 </strong>: ${error.message}
+                ${hasRow ? `<a onclick="scrollToRow(${error.row})">定位到该行</a>` : ''}
             </li>
         `;
     });
@@ -241,12 +330,74 @@ function showDataValidationErrors(errors) {
     `;
     
     validationResult.innerHTML = errorHtml;
+    
+    showToast(`数据校验失败，发现 ${errors.length} 个错误`, 'error');
+}
+
+function scrollToRow(rowNumber) {
+    const tableContainer = document.getElementById('dataTableContainer');
+    if (tableContainer.style.display === 'none') {
+        alert('请先修复数据错误并重新上传');
+        return;
+    }
+    
+    const tableBody = document.getElementById('dataTableBody');
+    const rows = tableBody.querySelectorAll('tr');
+    
+    let targetRow = null;
+    rows.forEach(row => {
+        const firstCell = row.querySelector('td:first-child');
+        if (firstCell && firstCell.textContent.trim() === rowNumber.toString()) {
+            targetRow = row;
+        }
+    });
+    
+    if (targetRow) {
+        targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        
+        targetRow.style.backgroundColor = '#fef2f2';
+        setTimeout(() => {
+            targetRow.style.backgroundColor = '';
+        }, 2000);
+    }
 }
 
 function loadSampleData() {
     currentRawData = DataGenerator.generateRandomData(150);
     document.getElementById('fileInfo').textContent = `已加载示例数据 (${currentRawData.length} 条记录)`;
     processData(currentRawData);
+}
+
+function refreshData() {
+    if (currentRawData && currentRawData.length > 0) {
+        const materialTypes = [...new Set(currentRawData.map(item => item.materialType))];
+        const channels = [...new Set(currentRawData.map(item => item.channel))];
+        
+        DataGenerator.materialTypes = materialTypes;
+        DataGenerator.channels = channels;
+        
+        currentAggregatedData = {
+            byMaterialType: DataGenerator.aggregateByMaterialType(currentRawData),
+            byChannel: DataGenerator.aggregateByChannel(currentRawData),
+            byMaterialTypeAndChannel: DataGenerator.aggregateByMaterialTypeAndChannel(currentRawData)
+        };
+        
+        const validationResults = DataValidator.validateDataConsistency(currentRawData, currentAggregatedData);
+        const validationReport = DataValidator.generateValidationReport(validationResults);
+        
+        showValidationResults(validationReport, currentRawData);
+        renderDataTable(currentRawData);
+        updateDataSummary(currentRawData, currentAggregatedData);
+        
+        requestAnimationFrame(() => {
+            ChartGenerator.resizeAllCharts();
+            ChartGenerator.renderAllCharts(currentAggregatedData);
+        });
+        
+        saveToLocalStorage();
+        
+        showToast('数据已刷新', 'success');
+    }
 }
 
 function processData(rawData) {
@@ -271,6 +422,7 @@ function processData(rawData) {
     document.getElementById('chartsGrid').style.display = 'grid';
     document.getElementById('emptyState').style.display = 'none';
     
+    document.getElementById('refreshBtn').disabled = false;
     document.getElementById('exportCSVBtn').disabled = false;
     document.getElementById('exportChartsBtn').disabled = false;
     
@@ -278,16 +430,20 @@ function processData(rawData) {
     renderDataTable(rawData);
     updateDataSummary(rawData, currentAggregatedData);
     
-    setTimeout(function() {
+    requestAnimationFrame(() => {
         ChartGenerator.initCharts();
         ChartGenerator.renderAllCharts(currentAggregatedData);
-    }, 100);
+    });
+    
+    saveToLocalStorage();
     
     console.log('原始数据样本:', rawData.slice(0, 5));
     console.log('按素材类型聚合:', currentAggregatedData.byMaterialType);
     console.log('按渠道聚合:', currentAggregatedData.byChannel);
     console.log('交叉聚合:', currentAggregatedData.byMaterialTypeAndChannel);
     console.log('数据校验结果:', validationResults);
+    
+    showToast(`数据加载完成，共 ${rawData.length} 条记录`, 'success');
 }
 
 function showValidationResults(validationReport, rawData) {
@@ -301,7 +457,7 @@ function showValidationResults(validationReport, rawData) {
                 <span class="icon">${validationReport.icon}</span>
                 <span>${validationReport.message}</span>
             </div>
-            <div style="margin-top: 15px; font-size: 0.9rem; color: #7f8c8d;">
+            <div style="margin-top: 12px; font-size: 0.85rem; color: #64748b;">
                 <p>• 原始数据总计：曝光 ${DataGenerator.formatNumber(validationReport.details.rawTotals.exposure)} | 点击 ${DataGenerator.formatNumber(validationReport.details.rawTotals.clicks)} | 转化 ${DataGenerator.formatNumber(validationReport.details.rawTotals.conversions)}</p>
                 <p>• 聚合数据总计：曝光 ${DataGenerator.formatNumber(validationReport.details.aggregatedTotals.exposure)} | 点击 ${DataGenerator.formatNumber(validationReport.details.aggregatedTotals.clicks)} | 转化 ${DataGenerator.formatNumber(validationReport.details.aggregatedTotals.conversions)}</p>
                 <p>• 数据记录数：${rawData.length} 条</p>
@@ -313,14 +469,14 @@ function showValidationResults(validationReport, rawData) {
                 <span class="icon">${validationReport.icon}</span>
                 <span>${validationReport.message}</span>
             </div>
-            <div style="margin-top: 15px;">
-                <h4 style="margin-bottom: 10px; color: #721c24;">错误详情：</h4>
-                <ul style="list-style-type: none; padding: 0;">
+            <div class="error-details">
+                <h4>错误详情：</h4>
+                <ul class="error-list">
                     ${validationReport.errors.map(error => `
-                        <li style="margin-bottom: 10px; padding: 10px; background: #f8d7da; border-radius: 5px; font-size: 0.9rem;">
+                        <li class="error-item">
                             <strong>${error.message}</strong>
                             ${error.details ? `
-                                <div style="margin-top: 5px; font-size: 0.85rem; opacity: 0.8;">
+                                <div style="margin-top: 4px; font-size: 0.8rem; opacity: 0.8;">
                                     ${JSON.stringify(error.details)}
                                 </div>
                             ` : ''}
@@ -353,13 +509,19 @@ function renderDataTable(rawData) {
         const conversionClass = hasConversionError ? 'error-cell' : '';
         
         html += `
-            <tr class="${rowClass}">
+            <tr class="${rowClass}" data-row="${rowNumber}">
                 <td>${rowNumber}</td>
                 <td>${item.materialType}</td>
                 <td>${item.channel}</td>
                 <td class="${exposureClass}">${DataGenerator.formatNumber(item.exposure)}</td>
-                <td class="${clickClass}">${DataGenerator.formatNumber(item.clicks)}${hasClickError ? ' <span style="color:#c62828;font-size:0.75rem;">(错误:大于曝光量)</span>' : ''}</td>
-                <td class="${conversionClass}">${DataGenerator.formatNumber(item.conversions)}${hasConversionError ? ' <span style="color:#c62828;font-size:0.75rem;">(错误:大于点击量)</span>' : ''}</td>
+                <td class="${clickClass}">
+                    ${DataGenerator.formatNumber(item.clicks)}
+                    ${hasClickError ? '<span class="error-badge">大于曝光量</span>' : ''}
+                </td>
+                <td class="${conversionClass}">
+                    ${DataGenerator.formatNumber(item.conversions)}
+                    ${hasConversionError ? '<span class="error-badge">大于点击量</span>' : ''}
+                </td>
             </tr>
         `;
     });
@@ -431,7 +593,7 @@ function updateDataSummary(rawData, aggregatedData) {
     
     statsGrid.innerHTML = stats.map(stat => `
         <div class="stat-card">
-            <div style="font-size: 1.5rem; margin-bottom: 10px;">${stat.icon}</div>
+            <div class="icon">${stat.icon}</div>
             <div class="label">${stat.label}</div>
             <div class="value">${stat.value}</div>
         </div>
@@ -446,7 +608,7 @@ function updateHeatmapColorRange() {
     document.getElementById('heatmapMaxValue').textContent = maxValue + '%';
     
     if (minValue >= maxValue) {
-        alert('最小值不能大于或等于最大值');
+        showToast('最小值不能大于或等于最大值', 'error');
         return;
     }
     
@@ -455,13 +617,15 @@ function updateHeatmapColorRange() {
 
 function exportToCSV() {
     if (!currentRawData || currentRawData.length === 0) {
-        alert('没有数据可导出');
+        showToast('没有数据可导出', 'error');
         return;
     }
     
-    const headers = ['行号', '素材类型', '投放渠道', '曝光量', '点击量', '转化量'];
+    let csvContent = '\ufeff';
     
-    let csvContent = headers.join(',') + '\n';
+    csvContent += '原始数据明细\n';
+    const rawHeaders = ['行号', '素材类型', '投放渠道', '曝光量', '点击量', '转化量'];
+    csvContent += rawHeaders.join(',') + '\n';
     
     currentRawData.forEach((item, index) => {
         const rowNumber = index + 2;
@@ -476,39 +640,154 @@ function exportToCSV() {
         csvContent += row.join(',') + '\n';
     });
     
-    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    csvContent += '\n';
+    
+    if (currentAggregatedData) {
+        csvContent += '按素材类型聚合\n';
+        const materialHeaders = ['素材类型', '曝光量', '点击量', '转化量', '点击率', '转化率'];
+        csvContent += materialHeaders.join(',') + '\n';
+        
+        Object.entries(currentAggregatedData.byMaterialType).forEach(([type, data]) => {
+            const ctr = DataGenerator.calculateCTR(data.clicks, data.exposure);
+            const cv = DataGenerator.calculateConversionRate(data.conversions, data.clicks);
+            const row = [
+                '"' + type + '"',
+                data.exposure,
+                data.clicks,
+                data.conversions,
+                ctr.toFixed(2) + '%',
+                cv.toFixed(2) + '%'
+            ];
+            csvContent += row.join(',') + '\n';
+        });
+        
+        csvContent += '\n';
+        
+        csvContent += '按渠道聚合\n';
+        const channelHeaders = ['投放渠道', '曝光量', '点击量', '转化量', '点击率', '转化率'];
+        csvContent += channelHeaders.join(',') + '\n';
+        
+        Object.entries(currentAggregatedData.byChannel).forEach(([channel, data]) => {
+            const ctr = DataGenerator.calculateCTR(data.clicks, data.exposure);
+            const cv = DataGenerator.calculateConversionRate(data.conversions, data.clicks);
+            const row = [
+                '"' + channel + '"',
+                data.exposure,
+                data.clicks,
+                data.conversions,
+                ctr.toFixed(2) + '%',
+                cv.toFixed(2) + '%'
+            ];
+            csvContent += row.join(',') + '\n';
+        });
+        
+        csvContent += '\n';
+        
+        csvContent += '素材类型与渠道交叉聚合\n';
+        const crossHeaders = ['素材类型', '投放渠道', '曝光量', '点击量', '转化量', '点击率', '转化率'];
+        csvContent += crossHeaders.join(',') + '\n';
+        
+        Object.entries(currentAggregatedData.byMaterialTypeAndChannel).forEach(([type, channelsData]) => {
+            Object.entries(channelsData).forEach(([channel, data]) => {
+                const ctr = DataGenerator.calculateCTR(data.clicks, data.exposure);
+                const cv = DataGenerator.calculateConversionRate(data.conversions, data.clicks);
+                const row = [
+                    '"' + type + '"',
+                    '"' + channel + '"',
+                    data.exposure,
+                    data.clicks,
+                    data.conversions,
+                    ctr.toFixed(2) + '%',
+                    cv.toFixed(2) + '%'
+                ];
+                csvContent += row.join(',') + '\n';
+            });
+        });
+    }
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     
     link.setAttribute('href', url);
-    link.setAttribute('download', `内容投放数据_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `内容投放分析报告_${new Date().toISOString().slice(0, 10)}.csv`);
     link.style.visibility = 'hidden';
     
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     
+    showToast('CSV文件已导出', 'success');
     console.log('CSV文件已导出');
 }
 
-function exportCharts() {
+async function exportCharts() {
     const chartURLs = ChartGenerator.getChartDataURLs();
     
     if (chartURLs.length === 0) {
-        alert('没有图表可导出');
+        showToast('没有图表可导出', 'error');
         return;
     }
     
-    chartURLs.forEach((chart, index) => {
-        setTimeout(() => {
+    showToast('正在准备导出...', 'success');
+    
+    try {
+        if (typeof JSZip !== 'undefined') {
+            const zip = new JSZip();
+            
+            for (const chart of chartURLs) {
+                const base64Data = chart.url.split(',')[1];
+                zip.file(`${chart.name}_${new Date().toISOString().slice(0, 10)}.png`, base64Data, { base64: true });
+            }
+            
+            const content = await zip.generateAsync({ type: 'blob' });
             const link = document.createElement('a');
-            link.href = chart.url;
-            link.download = `${chart.name}_${new Date().toISOString().slice(0, 10)}.png`;
+            link.href = URL.createObjectURL(content);
+            link.download = `分析图表_${new Date().toISOString().slice(0, 10)}.zip`;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
-        }, index * 300);
-    });
+            
+            showToast('图表已打包为ZIP文件导出', 'success');
+        } else {
+            chartURLs.forEach((chart, index) => {
+                setTimeout(() => {
+                    const link = document.createElement('a');
+                    link.href = chart.url;
+                    link.download = `${chart.name}_${new Date().toISOString().slice(0, 10)}.png`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                }, index * 300);
+            });
+            
+            showToast(`正在导出 ${chartURLs.length} 张图表`, 'success');
+        }
+    } catch (error) {
+        console.error('导出图表失败:', error);
+        showToast('导出图表失败', 'error');
+    }
     
     console.log('图表已导出:', chartURLs.length, '张');
+}
+
+function showToast(message, type = 'success') {
+    const existingToast = document.querySelector('.toast');
+    if (existingToast) {
+        existingToast.remove();
+    }
+    
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(20px)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => {
+            toast.remove();
+        }, 300);
+    }, 3000);
 }
